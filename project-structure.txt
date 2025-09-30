@@ -1,0 +1,57 @@
+# 📁 Estrutura Completa do Projeto
+
+## Copie esta estrutura exata:
+
+```
+sistema-dengue/
+├── public/
+├── src/
+│   ├── components/
+│   │   ├── ClusteredMap.tsx
+│   │   └── ProtectedRoute.tsx
+│   ├── contexts/
+│   │   └── AuthContext.tsx
+│   ├── layouts/
+│   │   └── AdminLayout.tsx
+│   ├── lib/
+│   │   ├── supabase.ts
+│   │   └── database.types.ts
+│   ├── pages/
+│   │   ├── HomePage.tsx
+│   │   ├── CitizenReport.tsx
+│   │   ├── Login.tsx
+│   │   ├── AdminPortal.tsx
+│   │   ├── AnalystDashboard.tsx
+│   │   ├── SupervisorDashboard.tsx
+│   │   └── AdminDashboard.tsx
+│   ├── App.tsx
+│   ├── main.tsx
+│   ├── index.css
+│   └── vite-env.d.ts
+├── .env (renomear de .env.example)
+├── .gitignore
+├── database-setup.sql
+├── DEPLOY.md
+├── DOWNLOAD.md
+├── eslint.config.js
+├── index.html
+├── package.json
+├── postcss.config.js
+├── README.md
+├── SETUP.md
+├── tailwind.config.js
+├── tsconfig.json
+├── tsconfig.app.json
+├── tsconfig.node.json
+└── vite.config.ts
+```
+
+## 🎯 Comandos após baixar:
+
+```bash
+cd sistema-dengue
+npm install
+cp .env.example .env
+# Editar .env com suas credenciais
+npm run dev
+```
