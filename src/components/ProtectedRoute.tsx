@@ -1,26 +1,27 @@
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
-type ProtectedRouteProps = {
-  children: React.ReactNode;
+interface ProtectedRouteProps {
+  children: React.ReactElement;
   allowedRoles: string[];
-};
+}
 
 export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
   const { user, loading, userRole } = useAuth();
   const location = useLocation();
 
   if (loading) {
-    return <div>Carregando...</div>; // Ou um componente de spinner
+    return <div>Carregando...</div>; // Ou um spinner/loading component
   }
 
   if (!user) {
-    return <Navigate to="/admin-portal/login" state={{ from: location }} replace />;
+    // Corrigido para redirecionar para a rota de login correta
+    return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  if (userRole && !allowedRoles.includes(userRole)) {
-    // O usuário está logado, mas não tem a função correta. Redireciona para uma página de acesso negado ou para o dashboard principal.
-    return <Navigate to="/admin-portal/dashboard/analyst" replace />;
+  if (!userRole || !allowedRoles.includes(userRole)) {
+    // Redireciona para uma página de "não autorizado" ou de volta para o login
+    return <Navigate to="/login" state={{ from: location, error: "unauthorized" }} replace />;
   }
 
   return children;

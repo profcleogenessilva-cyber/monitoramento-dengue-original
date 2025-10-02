@@ -1,53 +1,41 @@
-import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
-import { ToastContainer } from 'react-toastify';
-import 'react-toastify/dist/ReactToastify.css';
-import 'leaflet/dist/leaflet.css';
-
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
-import { CitizenReport } from './pages/CitizenReport';
-import { AnalystDashboard } from './pages/AnalystDashboard';
-import { SupervisorDashboard } from './pages/SupervisorDashboard';
-import { AdminDashboard } from './pages/AdminDashboard';
-import { Login } from './pages/Login';
 import { ProtectedRoute } from './components/ProtectedRoute';
 import { AdminLayout } from './layouts/AdminLayout';
+import { Login } from './pages/Login';
+import { AdminDashboard } from './pages/AdminDashboard';
+import { CitizenReport } from './pages/CitizenReport';
 import { HomePage } from './pages/HomePage';
-import { AdminPortal } from './pages/AdminPortal';
 
-export default function App() {
+function App() {
   return (
-    <Router>
+    // Adicionado `basename` para alinhar com a configuração do Vite
+    <BrowserRouter basename="/5173">
       <AuthProvider>
         <Routes>
-          {/* Portal Público de Denúncias */}
+          {/* Rotas Públicas */}
           <Route path="/" element={<HomePage />} />
           <Route path="/denuncia" element={<CitizenReport />} />
+          <Route path="/login" element={<Login />} />
 
-          {/* Portal Administrativo */}
-          <Route path="/admin-portal">
-            <Route index element={<AdminPortal />} />
-            <Route path="login" element={<Login />} />
-            
-            {/* Rotas Protegidas com Layout */}
-            <Route 
-              path="dashboard"
-              element={
-                <ProtectedRoute allowedRoles={['analyst', 'supervisor', 'admin']}>
-                  <AdminLayout />
-                </ProtectedRoute>
-              }
-            >
-              <Route path="analyst" element={<AnalystDashboard />} />
-              <Route path="supervisor" element={<SupervisorDashboard />} />
-              <Route path="admin" element={<AdminDashboard />} />
-            </Route>
+          {/* Rotas Protegidas do Painel de Administração */}
+          <Route 
+            path="/admin"
+            element={
+              // Adicionado `allowedRoles` necessário pelo componente
+              <ProtectedRoute allowedRoles={['admin', 'supervisor', 'analyst']}>
+                <AdminLayout />
+              </ProtectedRoute>
+            }
+          >
+            <Route index element={<AdminDashboard />} /> 
+            <Route path="dashboard" element={<AdminDashboard />} />
           </Route>
 
-          {/* Redirecionar URLs antigas */}
-          <Route path="/portal/*" element={<Navigate to="/admin-portal" replace />} />
         </Routes>
-        <ToastContainer position="top-right" />
       </AuthProvider>
-    </Router>
+    </BrowserRouter>
   );
 }
+
+export default App;

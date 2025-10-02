@@ -30,9 +30,9 @@ service cloud.firestore {
 
     //--- Collection: users ---
     match /users/{userId} {
-      // Admins can read, create, and update any user.
-      // Users can read their own data.
-      allow read: if isAdmin() || request.auth.uid == userId;
+      // A user can always read their own data.
+      // Staff can read all user data.
+      allow read: if (request.auth.uid == userId) || isStaff();
       
       // Admins can create and delete users (creation/deletion logic should be in Cloud Functions).
       allow create, delete: if isAdmin();
