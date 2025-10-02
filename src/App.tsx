@@ -22,46 +22,24 @@ export default function App() {
           {/* Portal Público de Denúncias */}
           <Route path="/" element={<HomePage />} />
           <Route path="/denuncia" element={<CitizenReport />} />
-          
-          {/* Portal Administrativo - Domínio Separado */}
+
+          {/* Portal Administrativo */}
           <Route path="/admin-portal">
             <Route index element={<AdminPortal />} />
             <Route path="login" element={<Login />} />
             
-            {/* Rotas Protegidas */}
-            <Route path="dashboard">
-              <Route
-                path="analyst"
-                element={
-                  <ProtectedRoute allowedRoles={['analyst', 'supervisor', 'admin']}>
-                    <AdminLayout>
-                      <AnalystDashboard />
-                    </AdminLayout>
-                  </ProtectedRoute>
-                }
-              />
-              
-              <Route
-                path="supervisor"
-                element={
-                  <ProtectedRoute allowedRoles={['supervisor', 'admin']}>
-                    <AdminLayout>
-                      <SupervisorDashboard />
-                    </AdminLayout>
-                  </ProtectedRoute>
-                }
-              />
-              
-              <Route
-                path="admin"
-                element={
-                  <ProtectedRoute allowedRoles={['admin']}>
-                    <AdminLayout>
-                      <AdminDashboard />
-                    </AdminLayout>
-                  </ProtectedRoute>
-                }
-              />
+            {/* Rotas Protegidas com Layout */}
+            <Route 
+              path="dashboard"
+              element={
+                <ProtectedRoute allowedRoles={['analyst', 'supervisor', 'admin']}>
+                  <AdminLayout />
+                </ProtectedRoute>
+              }
+            >
+              <Route path="analyst" element={<AnalystDashboard />} />
+              <Route path="supervisor" element={<SupervisorDashboard />} />
+              <Route path="admin" element={<AdminDashboard />} />
             </Route>
           </Route>
 

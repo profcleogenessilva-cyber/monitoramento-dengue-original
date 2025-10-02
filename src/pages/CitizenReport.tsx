@@ -1,12 +1,29 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Camera, MapPin } from 'lucide-react';
+import { Camera } from 'lucide-react';
 import Compressor from 'compressorjs';
-import { supabase } from '../lib/supabase';
 import { toast } from 'react-toastify';
 import ReCAPTCHA from 'react-google-recaptcha';
 import { MapContainer, TileLayer, Marker, useMapEvents } from 'react-leaflet';
 import { Icon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+
+// Firebase imports
+import { db, storage } from '../lib/firebase';
+import {
+  collection,
+  query,
+  where,
+  getDocs,
+  addDoc,
+  serverTimestamp,
+  DocumentReference
+} from 'firebase/firestore';
+import {
+  ref as storageRef,
+  uploadBytes,
+  getDownloadURL,
+  deleteObject,
+} from 'firebase/storage';
 
 type Location = {
   latitude: number;
@@ -14,17 +31,14 @@ type Location = {
   accuracy?: number;
 };
 
-// Componente para o marcador no mapa
+// Component to handle map clicks and marker placement
 function LocationMarker({ location, setLocation }: { 
   location: Location | null;
   setLocation: (location: Location) => void;
 }) {
   useMapEvents({
     click(e) {
-      setLocation({
-        latitude: e.latlng.lat,
-        longitude: e.latlng.lng
-      });
+      setLocation({ latitude: e.latlng.lat, longitude: e.latlng.lng });
     },
   });
 
@@ -59,6 +73,7 @@ export function CitizenReport() {
   const recaptchaRef = useRef<ReCAPTCHA>(null);
 
   useEffect(() => {
+    // Geolocation logic remains the same
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
@@ -68,71 +83,52 @@ export function CitizenReport() {
             accuracy: position.coords.accuracy
           };
           setLocation(newLocation);
-          
-          // Show map automatically if accuracy is greater than 50 meters
           if (position.coords.accuracy > 50) {
             setShowMap(true);
-            toast.info('A precisão da localização está baixa. Por favor, ajuste manualmente no mapa.');
+            toast.info('A precisão da sua localização é baixa. Ajuste no mapa, por favor.');
           }
         },
-        (error) => {
-          console.error('Erro ao obter localização:', error);
-          toast.error('Não foi possível obter sua localização');
-          setShowMap(true); // Show map for manual selection
+        () => {
+          toast.error('Não foi possível obter sua localização. Por favor, selecione manualmente no mapa.');
+          setShowMap(true);
         }
       );
     } else {
-      toast.error('Seu navegador não suporta geolocalização');
-      setShowMap(true); // Show map for manual selection
+      toast.error('Geolocalização não é suportada por este navegador. Por favor, selecione manualmente no mapa.');
+      setShowMap(true);
     }
   }, []);
 
   const validateCPF = (cpf: string) => {
     cpf = cpf.replace(/[^\d]/g, '');
-    if (cpf.length !== 11) return false;
-    
+    if (cpf.length !== 11 || /^(\d)\1{10}$/.test(cpf)) return false;
     let sum = 0;
-    let remainder;
-    
-    if (cpf === '00000000000') return false;
-    
-    for (let i = 1; i <= 9; i++) {
-      sum = sum + parseInt(cpf.substring(i - 1, i)) * (11 - i);
-    }
-    
-    remainder = (sum * 10) % 11;
+    for (let i = 1; i <= 9; i++) sum += parseInt(cpf.substring(i - 1, i)) * (11 - i);
+    let remainder = (sum * 10) % 11;
     if (remainder === 10 || remainder === 11) remainder = 0;
     if (remainder !== parseInt(cpf.substring(9, 10))) return false;
-    
     sum = 0;
-    for (let i = 1; i <= 10; i++) {
-      sum = sum + parseInt(cpf.substring(i - 1, i)) * (12 - i);
-    }
-    
+    for (let i = 1; i <= 10; i++) sum += parseInt(cpf.substring(i - 1, i)) * (12 - i);
     remainder = (sum * 10) % 11;
     if (remainder === 10 || remainder === 11) remainder = 0;
     if (remainder !== parseInt(cpf.substring(10, 11))) return false;
-    
     return true;
   };
 
-  const handlePhotoChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhotoChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
       new Compressor(file, {
         quality: 0.6,
         maxWidth: 1024,
         success: (compressedFile) => {
-          setPhoto(compressedFile);
+          setPhoto(compressedFile as File);
           const reader = new FileReader();
-          reader.onloadend = () => {
-            setPhotoPreview(reader.result as string);
-          };
+          reader.onloadend = () => setPhotoPreview(reader.result as string);
           reader.readAsDataURL(compressedFile);
         },
         error: (err) => {
-          console.error(err);
-          toast.error('Erro ao comprimir a imagem');
+          toast.error('Erro ao comprimir imagem: ' + err.message);
         },
       });
     }
@@ -140,112 +136,64 @@ export function CitizenReport() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    
-    if (!validateCPF(cpf)) {
-      toast.error('CPF inválido');
-      return;
-    }
-    
-    if (!termsAccepted) {
-      toast.error('Você precisa aceitar os termos de uso');
-      return;
-    }
 
-    if (!location) {
-      toast.error('Aguarde a obtenção da sua localização ou selecione manualmente no mapa');
-      return;
-    }
+    if (!validateCPF(cpf)) return toast.error('CPF inválido');
+    if (!termsAccepted) return toast.error('Você deve aceitar os termos de uso');
+    if (!location) return toast.error('Localização é obrigatória');
+    if (!photo) return toast.error('A foto do foco é obrigatória');
+    if (!recaptchaValue) return toast.error('Complete a verificação reCAPTCHA');
 
-    if (!photo) {
-      toast.error('Por favor, tire uma foto do foco de dengue');
-      return;
-    }
-
-    if (!recaptchaValue) {
-      toast.error('Por favor, complete a verificação do reCAPTCHA');
-      return;
-    }
-    
     setLoading(true);
-    
+
+    let userRef: DocumentReference | null = null;
+    let photoPath: string | null = null;
+
     try {
-      // Test Supabase connection first
-      const { error: connectionError } = await supabase
-        .from('users')
-        .select('count')
-        .limit(1);
+      // 1. Check if user exists or create a new one
+      const usersRef = collection(db, 'users');
+      const q = query(usersRef, where('cpf', '==', cpf));
+      const querySnapshot = await getDocs(q);
 
-      if (connectionError) {
-        throw new Error(`Erro de conexão com o servidor: ${connectionError.message}`);
-      }
-
-      // First check if the user exists
-      const { data: existingUser } = await supabase
-        .from('users')
-        .select('id')
-        .eq('cpf', cpf)
-        .single();
-
-      let userId;
-
-      if (existingUser) {
-        // If user exists, use their ID
-        userId = existingUser.id;
+      if (!querySnapshot.empty) {
+        // User exists
+        userRef = querySnapshot.docs[0].ref;
       } else {
-        // If user doesn't exist, create new user
-        const { data: newUser, error: userError } = await supabase
-          .from('users')
-          .insert([
-            {
-              role: 'citizen',
-              full_name: fullName,
-              phone,
-              cpf
-            }
-          ])
-          .select()
-          .single();
-
-        if (userError) {
-          throw userError;
-        }
-
-        userId = newUser.id;
+        // User doesn't exist, create a new one
+        const newUserDoc = await addDoc(usersRef, {
+          role: 'citizen',
+          full_name: fullName,
+          phone,
+          cpf,
+          createdAt: serverTimestamp(),
+        });
+        userRef = newUserDoc;
       }
 
-      // Upload photo
+      if (!userRef) throw new Error('Falha ao identificar ou criar usuário.');
+
+      // 2. Upload photo to Firebase Storage
       const fileExt = photo.name.split('.').pop();
-      const fileName = `${Math.random()}.${fileExt}`;
-      const filePath = `${fileName}`;
+      const fileName = `${userRef.id}-${Date.now()}.${fileExt}`;
+      photoPath = `dengue-photos/${fileName}`;
+      const photoStorageRef = storageRef(storage, photoPath);
+      await uploadBytes(photoStorageRef, photo);
+      const photoUrl = await getDownloadURL(photoStorageRef);
 
-      const { error: uploadError, data: uploadData } = await supabase.storage
-        .from('dengue-photos')
-        .upload(filePath, photo);
-
-      if (uploadError) throw uploadError;
-
-      // Create report
-      const { error: reportError } = await supabase
-        .from('dengue_reports')
-        .insert([
-          {
-            user_id: userId,
-            photo_url: uploadData.path,
-            latitude: location.latitude,
-            longitude: location.longitude,
-            status: 'pending'
-          }
-        ]);
-
-      if (reportError) {
-        // If report creation fails, remove the uploaded photo
-        await supabase.storage.from('dengue-photos').remove([filePath]);
-        throw reportError;
-      }
+      // 3. Create dengue report in Firestore
+      await addDoc(collection(db, 'dengue_reports'), {
+        user_id: userRef.id,
+        photo_url: photoUrl,
+        location: {
+          latitude: location.latitude,
+          longitude: location.longitude,
+        },
+        status: 'pending',
+        createdAt: serverTimestamp(),
+      });
 
       toast.success('Denúncia registrada com sucesso!');
-      
-      // Reset form
+
+      // 4. Reset form
       setCpf('');
       setPhone('');
       setFullName('');
@@ -254,215 +202,98 @@ export function CitizenReport() {
       setTermsAccepted(false);
       setRecaptchaValue(null);
       recaptchaRef.current?.reset();
+
     } catch (error: any) {
-      console.error('Erro completo:', error);
-      
-      if (error.message && error.message.includes('Failed to fetch')) {
-        toast.error('Erro de conexão. Verifique sua internet e tente novamente.');
-      } else if (error.message && error.message.includes('Erro de conexão com o servidor')) {
-        toast.error('Não foi possível conectar ao servidor. Tente novamente em alguns minutos.');
-      } else if (error.code === '23505') {
-        toast.error('Este CPF já está cadastrado no sistema. Você pode continuar com a denúncia.');
-      } else {
-        toast.error(`Erro ao registrar denúncia: ${error.message || 'Tente novamente.'}`);
+      console.error('Erro ao registrar denúncia:', error);
+      toast.error(`Erro: ${error.message || 'Ocorreu uma falha ao enviar sua denúncia.'}`);
+
+      // Rollback: If photo was uploaded but report failed, delete the photo
+      if (photoPath) {
+        const photoToDeleteRef = storageRef(storage, photoPath);
+        try {
+          await deleteObject(photoToDeleteRef);
+          console.log('Foto de rollback excluída com sucesso.');
+        } catch (rollbackError) {
+          console.error('Falha ao excluir a foto durante o rollback:', rollbackError);
+          toast.warn('Ocorreu um erro ao limpar os dados, uma foto pode ter sido enviada sem uma denúncia correspondente.');
+        }
       }
     } finally {
       setLoading(false);
     }
   };
 
+  // JSX remains largely the same
   return (
     <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md mx-auto">
         <div className="text-center">
-          <h2 className="text-3xl font-extrabold text-gray-900">
-            Registrar Foco de Dengue
-          </h2>
-          <div className="mt-2 text-sm text-gray-600">
-            Ajude a combater a dengue em sua cidade
-          </div>
+          <h2 className="text-3xl font-extrabold text-gray-900">Registrar Foco de Dengue</h2>
+          <p className="mt-2 text-sm text-gray-600">Ajude a combater a dengue em sua cidade</p>
         </div>
 
         <form className="mt-8 space-y-6" onSubmit={handleSubmit}>
-          <div className="rounded-md shadow-sm -space-y-px">
             <div className="mb-4">
-              <label htmlFor="cpf" className="block text-sm font-medium text-gray-700">
-                CPF
-              </label>
-              <input
-                type="text"
-                id="cpf"
-                required
-                value={cpf}
-                onChange={(e) => setCpf(e.target.value)}
-                placeholder="000.000.000-00"
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-              />
+              <label htmlFor="fullName" className="block text-sm font-medium text-gray-700">Nome Completo</label>
+              <input type="text" id="fullName" required value={fullName} onChange={(e) => setFullName(e.target.value.replace(/[^a-zA-Z\s]/g, ''))} className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"/>
             </div>
 
             <div className="mb-4">
-              <label htmlFor="phone" className="block text-sm font-medium text-gray-700">
-                Telefone
-              </label>
-              <div className="mt-1 flex rounded-md shadow-sm">
-                <span className="inline-flex items-center px-3 rounded-l-md border border-r-0 border-gray-300 bg-gray-50 text-gray-500 sm:text-sm">
-                  +55
-                </span>
-                <input
-                  type="tel"
-                  id="phone"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="(00) 00000-0000"
-                  className="flex-1 block w-full rounded-none rounded-r-md border-gray-300 focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-                />
-              </div>
+              <label htmlFor="cpf" className="block text-sm font-medium text-gray-700">CPF</label>
+              <input type="text" id="cpf" required value={cpf} onChange={(e) => setCpf(e.target.value)} placeholder="000.000.000-00" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm" />
             </div>
 
             <div className="mb-4">
-              <label htmlFor="fullName" className="block text-sm font-medium text-gray-700">
-                Nome Completo
-              </label>
-              <input
-                type="text"
-                id="fullName"
-                required
-                value={fullName}
-                onChange={(e) => {
-                  const value = e.target.value.replace(/[^a-zA-Z\s]/g, '');
-                  setFullName(value);
-                }}
-                className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm"
-              />
+              <label htmlFor="phone" className="block text-sm font-medium text-gray-700">Telefone</label>
+              <input type="tel" id="phone" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="(00) 00000-0000" className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500 sm:text-sm" />
             </div>
 
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700">
-                Foto do Foco
-              </label>
+              <label className="block text-sm font-medium text-gray-700">Foto do Foco</label>
               <div className="mt-1 flex justify-center px-6 pt-5 pb-6 border-2 border-gray-300 border-dashed rounded-md">
                 <div className="space-y-1 text-center">
-                  {photoPreview ? (
-                    <img
-                      src={photoPreview}
-                      alt="Preview"
-                      className="mx-auto h-32 w-32 object-cover rounded-lg"
-                    />
-                  ) : (
-                    <Camera className="mx-auto h-12 w-12 text-gray-400" />
-                  )}
+                  {photoPreview ? <img src={photoPreview} alt="Preview" className="mx-auto h-32 w-32 object-cover rounded-lg"/> : <Camera className="mx-auto h-12 w-12 text-gray-400" />}
                   <div className="flex text-sm text-gray-600">
                     <label htmlFor="photo" className="relative cursor-pointer bg-white rounded-md font-medium text-indigo-600 hover:text-indigo-500 focus-within:outline-none focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-indigo-500">
                       <span>Carregar foto</span>
-                      <input
-                        id="photo"
-                        name="photo"
-                        type="file"
-                        accept="image/*"
-                        capture="environment"
-                        className="sr-only"
-                        onChange={handlePhotoChange}
-                        required
-                      />
+                      <input id="photo" name="photo" type="file" accept="image/*" capture="environment" className="sr-only" onChange={handlePhotoChange} required />
                     </label>
                   </div>
-                  <div className="text-xs text-gray-500">PNG, JPG até 10MB</div>
+                  <p className="text-xs text-gray-500">PNG, JPG até 10MB</p>
                 </div>
               </div>
             </div>
 
             <div className="mb-4">
               <div className="flex justify-between items-center mb-2">
-                <label className="block text-sm font-medium text-gray-700">
-                  Localização
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowMap(!showMap)}
-                  className="text-sm text-blue-600 hover:text-blue-800"
-                >
-                  {showMap ? 'Ocultar Mapa' : 'Ajustar no Mapa'}
-                </button>
+                <label className="block text-sm font-medium text-gray-700">Localização</label>
+                <button type="button" onClick={() => setShowMap(!showMap)} className="text-sm text-blue-600 hover:text-blue-800">{showMap ? 'Ocultar Mapa' : 'Ajustar no Mapa'}</button>
               </div>
-
-              {location && (
-                <div className="mb-4 p-3 bg-white rounded-md">
-                  <div className="text-sm text-gray-700">
-                    <span className="font-medium">Localização atual:</span>
-                    <br />
-                    Latitude: {location.latitude.toFixed(6)}
-                    <br />
-                    Longitude: {location.longitude.toFixed(6)}
-                    {location.accuracy && (
-                      <div className="mt-1">
-                        <span className="font-medium">Precisão:</span> {location.accuracy.toFixed(0)} metros
-                        {location.accuracy > 50 && (
-                          <div className="text-red-600 text-sm mt-1">
-                            ⚠️ Precisão baixa. Por favor, ajuste a localização no mapa.
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              )}
-
+              {location && <div className="text-xs text-gray-600">Lat: {location.latitude.toFixed(5)}, Lon: {location.longitude.toFixed(5)} (Precisão: {location.accuracy?.toFixed(0)}m)</div>}
               {showMap && (
-                <div className="h-[400px] rounded-lg overflow-hidden border-2 border-blue-300">
-                  <MapContainer
-                    center={location ? [location.latitude, location.longitude] : [-15.7801, -47.9292]}
-                    zoom={15}
-                    style={{ height: "100%" }}
-                  >
-                    <TileLayer
-                      attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-                      url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-                    />
+                <div className="h-64 mt-2 rounded-lg overflow-hidden border-2 border-indigo-500">
+                  <MapContainer center={location ? [location.latitude, location.longitude] : [-15.78, -47.92]} zoom={15} style={{ height: "100%" }}>
+                    <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='© OpenStreetMap contributors' />
                     <LocationMarker location={location} setLocation={setLocation} />
                   </MapContainer>
                 </div>
               )}
-
-              {showMap && (
-                <div className="mt-2 text-sm text-blue-600 text-center">
-                  Clique no mapa para ajustar a localização exata do foco
-                </div>
-              )}
             </div>
-          </div>
 
-          <div className="flex items-center">
-            <input
-              id="terms"
-              name="terms"
-              type="checkbox"
-              checked={termsAccepted}
-              onChange={(e) => setTermsAccepted(e.target.checked)}
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
-            />
-            <label htmlFor="terms" className="ml-2 block text-sm text-gray-900">
-              Li e aceito os termos de uso e política de privacidade
-            </label>
-          </div>
+            <div className="flex items-center">
+              <input id="terms" name="terms" type="checkbox" checked={termsAccepted} onChange={(e) => setTermsAccepted(e.target.checked)} className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded" />
+              <label htmlFor="terms" className="ml-2 block text-sm text-gray-900">Li e aceito os termos de uso e política de privacidade</label>
+            </div>
 
-          <div className="flex justify-center">
-            <ReCAPTCHA
-              ref={recaptchaRef}
-              sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI"
-              onChange={(value) => setRecaptchaValue(value)}
-            />
-          </div>
+            <div className="flex justify-center">
+              <ReCAPTCHA ref={recaptchaRef} sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI" onChange={(value) => setRecaptchaValue(value)} />
+            </div>
 
-          <div>
-            <button
-              type="submit"
-              disabled={loading}
-              className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50"
-            >
-              {loading ? 'Registrando...' : 'Registrar Foco'}
-            </button>
-          </div>
+            <div>
+              <button type="submit" disabled={loading} className="group relative w-full flex justify-center py-2 px-4 border border-transparent text-sm font-medium rounded-md text-white bg-indigo-600 hover:bg-indigo-700 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 disabled:opacity-50">
+                {loading ? 'Enviando...' : 'Enviar Denúncia'}
+              </button>
+            </div>
         </form>
       </div>
     </div>

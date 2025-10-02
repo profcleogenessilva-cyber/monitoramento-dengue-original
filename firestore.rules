@@ -1,0 +1,80 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper function to check user's role from the 'users' collection
+    function getUserRole(userId) {
+      return get(/databases/$(database)/documents/users/$(userId)).data.role;
+    }
+
+    // Helper function to check if a user is authenticated
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    // Helper function to check if a user is an admin
+    function isAdmin() {
+      return isAuthenticated() && getUserRole(request.auth.uid) == 'admin';
+    }
+
+    // Helper function to check if a user is a supervisor or admin
+    function isSupervisorOrAdmin() {
+      return isAuthenticated() && (getUserRole(request.auth.uid) == 'supervisor' || isAdmin());
+    }
+    
+    // Helper function to check if a user is an analyst, supervisor, or admin
+    function isStaff() {
+      return isAuthenticated() && getUserRole(request.auth.uid) in ['analyst', 'supervisor', 'admin'];
+    }
+
+    //--- Collection: users ---
+    match /users/{userId} {
+      // Admins can read, create, and update any user.
+      // Users can read their own data.
+      allow read: if isAdmin() || request.auth.uid == userId;
+      
+      // Admins can create and delete users (creation/deletion logic should be in Cloud Functions).
+      allow create, delete: if isAdmin();
+
+      // Admins can update any user. Users can't update their own role.
+      allow update: if isAdmin() || (request.auth.uid == userId && request.resource.data.role == resource.data.role);
+    }
+    
+    //--- Collection: dengue_reports ---
+    match /dengue_reports/{reportId} {
+      // Anyone can create a new report (public form).
+      allow create: if true;
+      
+      // Only staff members can read the reports.
+      allow read: if isStaff();
+      
+      // Only supervisors and admins can update the status of a report.
+      allow update: if isSupervisorOrAdmin();
+
+      // Only admins can delete a report (for data integrity, this should be rare).
+      allow delete: if isAdmin();
+    }
+    
+    //--- Collection: report_actions ---
+    match /report_actions/{actionId} {
+        // Anyone can create a new action (e.g., 'created' action by public user)
+      allow create: if true;
+
+      // Only staff members can read the history of actions.
+      allow read: if isStaff();
+      
+      // Actions are immutable, so no updates or deletes are allowed.
+      allow update, delete: if false;
+    }
+    
+     //--- Collection: companies ---
+    match /companies/{companyId} {
+      // Staff can read company data
+      allow read: if isStaff();
+      
+      // Only admins can create, update or delete companies
+      allow create, update, delete: if isAdmin();
+    }
+  }
+}

@@ -2,14 +2,15 @@ import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { AlertTriangle, ArrowLeft } from 'lucide-react';
-import { supabase } from '../lib/supabase';
+import { db } from '../lib/firebase'; // Import Firestore database
+import { doc, getDoc } from 'firebase/firestore'; // Import Firestore functions
 
 export function Login() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const { signIn } = useAuth();
+  const { signIn, signOut } = useAuth(); // signOut might be needed if role check fails
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -30,66 +31,47 @@ export function Login() {
     setError('');
 
     try {
-      // First attempt to sign in
-      const { data: authData, error: authError } = await signIn(email, password);
+      // 1. Sign in with Firebase Auth
+      const { user, error: authError } = await signIn(email, password);
       
-      if (authError) {
-        console.error('Auth error:', authError);
-        if (authError.message?.includes('Invalid login credentials')) {
+      if (authError || !user) {
+        // Map common Firebase auth errors to user-friendly messages
+        if (authError?.code === 'auth/user-not-found' || authError?.code === 'auth/wrong-password' || authError?.code === 'auth/invalid-credential') {
           throw new Error('Email ou senha incorretos.');
         }
-        throw new Error(authError.message || 'Erro ao realizar login. Por favor, tente novamente.');
+        throw new Error(authError?.message || 'Erro ao realizar login. Por favor, tente novamente.');
       }
 
-      if (!authData?.user?.id) {
-        throw new Error('Erro ao autenticar usuário.');
+      // 2. Fetch user role from Firestore
+      const userDocRef = doc(db, 'users', user.uid);
+      const userDocSnap = await getDoc(userDocRef);
+
+      if (!userDocSnap.exists()) {
+        await signOut(); // Sign out user if they don't have a profile
+        throw new Error('Usuário não encontrado no sistema.');
       }
 
-      // Then fetch user role with retry logic
-      let retries = 3;
-      let userData = null;
-      let userError = null;
-
-      while (retries > 0 && !userData) {
-        const { data, error } = await supabase
-          .from('users')
-          .select('role')
-          .eq('auth_id', authData.user.id)
-          .single();
-
-        if (data) {
-          userData = data;
-          break;
-        }
-
-        if (error) {
-          userError = error;
-          console.error('User role fetch error:', error);
-          await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1s before retry
-        }
-
-        retries--;
-      }
-
-      if (!userData) {
-        if (userError?.code === 'PGRST116') {
-          throw new Error('Usuário não encontrado no sistema.');
-        }
+      const userData = userDocSnap.data();
+      const userRole = userData.role;
+      
+      if (!userRole) {
+        await signOut();
         throw new Error('Erro ao verificar permissões do usuário.');
       }
 
-      if (!['analyst', 'supervisor', 'admin'].includes(userData.role)) {
+      // 3. Check role and redirect
+      if (!['analyst', 'supervisor', 'admin'].includes(userRole)) {
+        await signOut();
         throw new Error('Você não tem permissão para acessar o sistema.');
       }
 
-      // Redirect based on role
       const roleRoutes = {
         analyst: '/admin-portal/dashboard/analyst',
         supervisor: '/admin-portal/dashboard/supervisor',
         admin: '/admin-portal/dashboard/admin'
       };
 
-      navigate(roleRoutes[userData.role as keyof typeof roleRoutes]);
+      navigate(roleRoutes[userRole as keyof typeof roleRoutes]);
       
     } catch (error: any) {
       console.error('Login error:', error);

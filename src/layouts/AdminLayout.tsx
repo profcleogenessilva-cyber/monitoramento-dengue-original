@@ -1,22 +1,18 @@
 import { LogOut } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useNavigate, useLocation, Outlet } from 'react-router-dom';
 
-type AdminLayoutProps = {
-  children: React.ReactNode;
-};
-
-export function AdminLayout({ children }: AdminLayoutProps) {
+export function AdminLayout() {
   const { signOut } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
 
   const getPageTitle = () => {
-    if (location.pathname.includes('/analyst')) {
+    if (location.pathname.includes('analyst')) {
       return 'Sistema de Monitoramento - Analista';
-    } else if (location.pathname.includes('/supervisor')) {
+    } else if (location.pathname.includes('supervisor')) {
       return 'Sistema de Monitoramento - Supervisor';
-    } else if (location.pathname.includes('/admin')) {
+    } else if (location.pathname.includes('admin')) {
       return 'Sistema de Monitoramento - Administrador';
     }
     return 'Sistema de Monitoramento';
@@ -51,7 +47,7 @@ export function AdminLayout({ children }: AdminLayoutProps) {
       </nav>
       <main className="py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {children}
+          <Outlet />
         </div>
       </main>
     </div>

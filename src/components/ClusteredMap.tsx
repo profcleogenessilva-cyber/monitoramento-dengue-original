@@ -1,16 +1,20 @@
 import { MapContainer, TileLayer } from 'react-leaflet';
 import MarkerClusterGroup from 'react-leaflet-cluster';
 import { Marker, Popup } from 'react-leaflet';
-import { Icon } from 'leaflet';
+import { Icon, LatLngExpression } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import { Timestamp } from 'firebase/firestore';
 
+// Updated Type to match Firestore structure
 type DengueReport = {
   id: string;
   photo_url: string;
-  latitude: number;
-  longitude: number;
+  location: {
+    latitude: number;
+    longitude: number;
+  };
   status: string;
-  created_at: string;
+  createdAt: Timestamp;
   user: {
     full_name: string;
     phone: string;
@@ -40,17 +44,13 @@ const getStatusIcon = (status: string) => {
 };
 
 export function ClusteredMap({ reports, onImageClick }: ClusteredMapProps) {
-  const center = reports.length > 0
+  // Calculate center based on the new location structure
+  const center: LatLngExpression = reports.length > 0
     ? [
-        reports.reduce((sum, report) => sum + report.latitude, 0) / reports.length,
-        reports.reduce((sum, report) => sum + report.longitude, 0) / reports.length
-      ] as [number, number]
-    : [-15.9437, -48.2596] as [number, number];
-
-  const getPhotoUrl = (url: string) => {
-    if (url.startsWith('http')) return url;
-    return `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/dengue-photos/${url}`;
-  };
+        reports.reduce((sum, report) => sum + report.location.latitude, 0) / reports.length,
+        reports.reduce((sum, report) => sum + report.location.longitude, 0) / reports.length
+      ]
+    : [-15.9437, -48.2596]; // Default center
 
   return (
     <MapContainer
@@ -70,9 +70,10 @@ export function ClusteredMap({ reports, onImageClick }: ClusteredMapProps) {
         zoomToBoundsOnClick={true}
       >
         {reports.map((report) => (
+          // Use new location structure for Marker position
           <Marker
             key={report.id}
-            position={[report.latitude, report.longitude]}
+            position={[report.location.latitude, report.location.longitude]}
             icon={getStatusIcon(report.status)}
           >
             <Popup>
@@ -85,9 +86,11 @@ export function ClusteredMap({ reports, onImageClick }: ClusteredMapProps) {
                   report.status === 'pending' ? 'Pendente' :
                   report.status === 'in_progress' ? 'Em Análise' : 'Resolvido'
                 }</p>
-                <p>Data: {new Date(report.created_at).toLocaleString()}</p>
+                {/* Convert Firestore Timestamp to Date for display */}
+                <p>Data: {report.createdAt.toDate().toLocaleString()}</p>
                 <button
-                  onClick={() => onImageClick(getPhotoUrl(report.photo_url))}
+                  // photo_url is now a full URL, no need for getPhotoUrl
+                  onClick={() => onImageClick(report.photo_url)}
                   className="mt-2 text-blue-600 hover:text-blue-800"
                 >
                   Ver Foto
