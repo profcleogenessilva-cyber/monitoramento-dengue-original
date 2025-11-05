@@ -72,8 +72,10 @@ export function CitizenReport() {
   const [showMap, setShowMap] = useState(false);
   const recaptchaRef = useRef<ReCAPTCHA>(null);
 
+  // A chave do site do ReCAPTCHA é carregada da variável de ambiente
+  const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
+
   useEffect(() => {
-    // Geolocation logic remains the same
     if (navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (position) => {
@@ -149,18 +151,15 @@ export function CitizenReport() {
     let photoPath: string | null = null;
 
     try {
-      // 1. Check if user exists or create a new one
       const usersRef = collection(db, 'users');
       const q = query(usersRef, where('cpf', '==', cpf));
       const querySnapshot = await getDocs(q);
 
       if (!querySnapshot.empty) {
-        // User exists
         userRef = querySnapshot.docs[0].ref;
       } else {
-        // User doesn't exist, create a new one
         const newUserDoc = await addDoc(usersRef, {
-          role: 'citizen',
+          role: 'citizen', // <-- CORREÇÃO: Adicionada a role 'citizen'
           full_name: fullName,
           phone,
           cpf,
@@ -171,7 +170,6 @@ export function CitizenReport() {
 
       if (!userRef) throw new Error('Falha ao identificar ou criar usuário.');
 
-      // 2. Upload photo to Firebase Storage
       const fileExt = photo.name.split('.').pop();
       const fileName = `${userRef.id}-${Date.now()}.${fileExt}`;
       photoPath = `dengue-photos/${fileName}`;
@@ -179,7 +177,6 @@ export function CitizenReport() {
       await uploadBytes(photoStorageRef, photo);
       const photoUrl = await getDownloadURL(photoStorageRef);
 
-      // 3. Create dengue report in Firestore
       await addDoc(collection(db, 'dengue_reports'), {
         user_id: userRef.id,
         photo_url: photoUrl,
@@ -193,7 +190,6 @@ export function CitizenReport() {
 
       toast.success('Denúncia registrada com sucesso!');
 
-      // 4. Reset form
       setCpf('');
       setPhone('');
       setFullName('');
@@ -205,9 +201,8 @@ export function CitizenReport() {
 
     } catch (error: any) {
       console.error('Erro ao registrar denúncia:', error);
-      toast.error(`Erro: ${error.message || 'Ocorreu uma falha ao enviar sua denúncia.'}`);
-
-      // Rollback: If photo was uploaded but report failed, delete the photo
+      toast.error(`Erro ao registrar denúncia: ${error.message}`);
+      
       if (photoPath) {
         const photoToDeleteRef = storageRef(storage, photoPath);
         try {
@@ -215,7 +210,6 @@ export function CitizenReport() {
           console.log('Foto de rollback excluída com sucesso.');
         } catch (rollbackError) {
           console.error('Falha ao excluir a foto durante o rollback:', rollbackError);
-          toast.warn('Ocorreu um erro ao limpar os dados, uma foto pode ter sido enviada sem uma denúncia correspondente.');
         }
       }
     } finally {
@@ -223,7 +217,17 @@ export function CitizenReport() {
     }
   };
 
-  // JSX remains largely the same
+  if (!recaptchaSiteKey) {
+    return (
+      <div className="flex justify-center items-center h-screen">
+        <div className="text-red-500 text-center p-4 bg-red-100 rounded-md">
+          <p>A chave do site reCAPTCHA não foi configurada.</p>
+          <p>Por favor, adicione VITE_RECAPTCHA_SITE_KEY ao seu arquivo .env.local.</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-screen bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">
       <div className="max-w-md mx-auto">
@@ -286,7 +290,8 @@ export function CitizenReport() {
             </div>
 
             <div className="flex justify-center">
-              <ReCAPTCHA ref={recaptchaRef} sitekey="6LeIxAcTAAAAAJcZVRqyHh71UMIEGNQ_MXjiZKhI" onChange={(value) => setRecaptchaValue(value)} />
+              {/* CORREÇÃO: Usando a chave do site a partir das variáveis de ambiente */}
+              <ReCAPTCHA ref={recaptchaRef} sitekey={recaptchaSiteKey} onChange={(value) => setRecaptchaValue(value)} />
             </div>
 
             <div>

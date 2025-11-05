@@ -1,0 +1,16 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Permite que qualquer pessoa leia qualquer arquivo. 
+    // Isso é útil para que os administradores possam ver as fotos no painel.
+    match /{allPaths=**} {
+      allow read;
+    }
+
+    // Permite que qualquer pessoa envie (crie) arquivos APENAS para a pasta 'dengue-photos'
+    match /dengue-photos/{fileName} {
+      allow write: if true;
+    }
+  }
+}
