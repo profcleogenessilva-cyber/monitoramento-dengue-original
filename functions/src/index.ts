@@ -7,6 +7,18 @@ admin.initializeApp();
 // --- INTERFACES ---
 
 /**
+ * Interface que define a estrutura de dados esperada para a denúncia de um cidadão.
+ */
+interface SubmitCitizenReportData {
+  cpf: string;
+  full_name: string;
+  phone_number: string;
+  latitude: number;
+  longitude: number;
+  photo_url: string;
+}
+
+/**
  * Interface que define a estrutura de dados esperada para criar um usuário.
  */
 interface CreateUserData {
@@ -25,6 +37,72 @@ interface DeleteUserData {
 
 
 // --- CLOUD FUNCTIONS ---
+
+/**
+ * Função v2 'onCall' para que um cidadão anônimo envie uma nova denúncia de foco de dengue.
+ * Esta função lida com a criação de um usuário 'citizen' se ele não existir
+ * e, em seguida, cria o registro da denúncia.
+ */
+export const submitcitizenreport = onCall(async (request) => {
+  // --- 1. Validação dos Dados de Entrada ---
+  const data = request.data as SubmitCitizenReportData;
+  const { cpf, full_name, phone_number, latitude, longitude, photo_url } = data;
+
+  if (!cpf || !full_name || !phone_number || !latitude || !longitude || !photo_url) {
+    throw new HttpsError("invalid-argument", "Dados incompletos. Todos os campos do formulário são obrigatórios.");
+  }
+
+  // --- 2. Execução da Lógica em uma Transação Atômica ---
+  try {
+    const reportRef = await admin.firestore().runTransaction(async (transaction) => {
+      const usersRef = admin.firestore().collection("users");
+      const query = usersRef.where("cpf", "==", cpf).limit(1);
+      const userSnapshot = await transaction.get(query);
+
+      let userId: string;
+
+      if (userSnapshot.empty) {
+        // Usuário não existe, então criamos um novo.
+        const newUserRef = usersRef.doc(); // Cria uma referência com ID automático
+        transaction.set(newUserRef, {
+          cpf: cpf,
+          full_name: full_name,
+          phone_number: phone_number,
+          role: "citizen",
+          createdAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+        userId = newUserRef.id;
+      } else {
+        // Usuário já existe, pegamos seu ID.
+        userId = userSnapshot.docs[0].id;
+      }
+
+      // Agora, criamos a denúncia referenciando o ID do usuário.
+      const newReportRef = admin.firestore().collection("dengue_reports").doc();
+      transaction.set(newReportRef, {
+        user_id: userId,
+        latitude: latitude,
+        longitude: longitude,
+        photo_url: photo_url,
+        status: "pending", // Status inicial da denúncia
+        createdAt: admin.firestore.FieldValue.serverTimestamp(),
+      });
+      
+      return newReportRef;
+    });
+
+    console.log(`Sucesso: Denúncia ${reportRef.id} registrada para o CPF ${cpf}.`);
+    return {
+      status: "success",
+      message: "Denúncia registrada com sucesso!",
+      reportId: reportRef.id,
+    };
+  } catch (error: any) {
+    console.error(`Erro detalhado ao registrar denúncia para o CPF ${cpf}:`, error);
+    throw new HttpsError("internal", "Ocorreu um erro interno ao processar sua denúncia. Por favor, tente novamente.");
+  }
+});
+
 
 /**
  * Função v2 'onCall' para criar um novo usuário no Firebase.

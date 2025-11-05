@@ -8,16 +8,8 @@ import { Icon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 // Firebase imports
-import { db, storage } from '../lib/firebase';
-import {
-  collection,
-  query,
-  where,
-  getDocs,
-  addDoc,
-  serverTimestamp,
-  DocumentReference
-} from 'firebase/firestore';
+import { storage, functions } from '../lib/firebase'; // <-- Removido db, adicionado functions
+import { httpsCallable } from 'firebase/functions'; // <-- Adicionado para chamar a Cloud Function
 import {
   ref as storageRef,
   uploadBytes,
@@ -31,7 +23,6 @@ type Location = {
   accuracy?: number;
 };
 
-// Component to handle map clicks and marker placement
 function LocationMarker({ location, setLocation }: { 
   location: Location | null;
   setLocation: (location: Location) => void;
@@ -72,7 +63,6 @@ export function CitizenReport() {
   const [showMap, setShowMap] = useState(false);
   const recaptchaRef = useRef<ReCAPTCHA>(null);
 
-  // A chave do site do ReCAPTCHA é carregada da variável de ambiente
   const recaptchaSiteKey = import.meta.env.VITE_RECAPTCHA_SITE_KEY;
 
   useEffect(() => {
@@ -139,6 +129,7 @@ export function CitizenReport() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // --- Validações do Frontend ---
     if (!validateCPF(cpf)) return toast.error('CPF inválido');
     if (!termsAccepted) return toast.error('Você deve aceitar os termos de uso');
     if (!location) return toast.error('Localização é obrigatória');
@@ -147,49 +138,31 @@ export function CitizenReport() {
 
     setLoading(true);
 
-    let userRef: DocumentReference | null = null;
     let photoPath: string | null = null;
 
     try {
-      const usersRef = collection(db, 'users');
-      const q = query(usersRef, where('cpf', '==', cpf));
-      const querySnapshot = await getDocs(q);
-
-      if (!querySnapshot.empty) {
-        userRef = querySnapshot.docs[0].ref;
-      } else {
-        const newUserDoc = await addDoc(usersRef, {
-          role: 'citizen', // <-- CORREÇÃO: Adicionada a role 'citizen'
-          full_name: fullName,
-          phone,
-          cpf,
-          createdAt: serverTimestamp(),
-        });
-        userRef = newUserDoc;
-      }
-
-      if (!userRef) throw new Error('Falha ao identificar ou criar usuário.');
-
+      // --- Etapa 1: Upload da Foto (continua no frontend) ---
       const fileExt = photo.name.split('.').pop();
-      const fileName = `${userRef.id}-${Date.now()}.${fileExt}`;
+      const fileName = `report-${Date.now()}.${fileExt}`;
       photoPath = `dengue-photos/${fileName}`;
       const photoStorageRef = storageRef(storage, photoPath);
       await uploadBytes(photoStorageRef, photo);
       const photoUrl = await getDownloadURL(photoStorageRef);
 
-      await addDoc(collection(db, 'dengue_reports'), {
-        user_id: userRef.id,
+      // --- Etapa 2: Chamar a Cloud Function (Nova Lógica) ---
+      const submitReportFunction = httpsCallable(functions, 'submitcitizenreport');
+      await submitReportFunction({
+        cpf: cpf.replace(/[^\d]/g, ''), // Envia CPF limpo
+        full_name: fullName,
+        phone_number: phone,
+        latitude: location.latitude,
+        longitude: location.longitude,
         photo_url: photoUrl,
-        location: {
-          latitude: location.latitude,
-          longitude: location.longitude,
-        },
-        status: 'pending',
-        createdAt: serverTimestamp(),
       });
-
+      
       toast.success('Denúncia registrada com sucesso!');
 
+      // --- Etapa 3: Limpar o formulário ---
       setCpf('');
       setPhone('');
       setFullName('');
@@ -201,8 +174,10 @@ export function CitizenReport() {
 
     } catch (error: any) {
       console.error('Erro ao registrar denúncia:', error);
+      // A mensagem de erro agora vem da Cloud Function, mais segura e informativa.
       toast.error(`Erro ao registrar denúncia: ${error.message}`);
       
+      // Rollback: se a chamada da função falhar, apaga a foto que foi enviada.
       if (photoPath) {
         const photoToDeleteRef = storageRef(storage, photoPath);
         try {
@@ -216,6 +191,7 @@ export function CitizenReport() {
       setLoading(false);
     }
   };
+
 
   if (!recaptchaSiteKey) {
     return (
@@ -290,7 +266,6 @@ export function CitizenReport() {
             </div>
 
             <div className="flex justify-center">
-              {/* CORREÇÃO: Usando a chave do site a partir das variáveis de ambiente */}
               <ReCAPTCHA ref={recaptchaRef} sitekey={recaptchaSiteKey} onChange={(value) => setRecaptchaValue(value)} />
             </div>
 

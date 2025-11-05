@@ -3,46 +3,50 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Função para verificar se o utilizador é um administrador
-    function isAdmin() {
-      return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    // Funções de verificação de cargo
+    function isRole(role) {
+      // Garante que o usuário está autenticado ANTES de ler seu documento
+      return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
     }
 
-    // Regras para a coleção 'users'
+    function isAdmin() { return isRole('admin'); }
+    function isSupervisor() { return isRole('supervisor'); }
+    function isAnalyst() { return isRole('analyst'); }
+
+    // Coleção de usuários
     match /users/{userId} {
-      // Permitir que qualquer pessoa crie um usuário do tipo 'citizen' (para denúncias públicas)
-      // Apenas administradores podem criar outros tipos de usuários
-      allow create: if (request.resource.data.role == 'citizen' && request.auth == null) || isAdmin();
 
-      // Um utilizador pode ler e atualizar o seu próprio documento
-      allow read, update: if request.auth != null && request.auth.uid == userId;
-      
-      // O Administrador pode ler a lista de todos os utilizadores (exceto citizens)
-      allow list: if isAdmin();
-      
-      // O Administrador pode apagar utilizadores (documentos)
-      allow delete: if isAdmin();
+      // PERMISSÃO DE LIST (CONSULTA)
+      // Permite que usuários anônimos façam a consulta de CPF (operação de lista) E que administradores listem usuários.
+      // A verificação explícita `request.auth != null` previne o erro de avaliação para anônimos.
+      allow list: if request.auth == null || (request.auth != null && isAdmin());
+
+      // PERMISSÃO DE CRIAÇÃO
+      // Permite que anônimos criem usuários 'citizen' ou que admins criem qualquer usuário.
+      allow create: if (request.resource.data.role == 'citizen' && request.auth == null) || (request.auth != null && isAdmin());
+
+      // PERMISSÃO DE LEITURA E ATUALIZAÇÃO
+      // Um usuário pode ver/editar seu próprio perfil. Admins/Supervisores podem ver/editar qualquer um.
+      allow read, update: if (request.auth != null && request.auth.uid == userId) || (request.auth != null && (isAdmin() || isSupervisor()));
+
+      // PERMISSÃO DE DELEÇÃO
+      // Apenas administradores podem deletar usuários.
+      allow delete: if request.auth != null && isAdmin();
     }
 
-    // Regras para a coleção 'dengue_reports'
+    // Coleção de denúncias
     match /dengue_reports/{reportId} {
-        // Qualquer pessoa pode criar uma denúncia (formulário público)
+        // Qualquer pessoa pode criar uma denúncia (o porteiro liberou a consulta de CPF na etapa anterior).
         allow create: if true;
         
-        // Administradores e supervisores podem ler/escrever em qualquer denúncia
-        // Analistas só podem ler
-        // O criador da denúncia (se autenticado) pode ler a sua própria denúncia.
-        allow read, update: if request.auth != null && (isAdmin() || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'supervisor');
-        allow read: if request.auth != null && (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'analyst' || request.auth.uid == resource.data.user_id);
+        // A equipe interna pode ler e atualizar denúncias.
+        allow read, update: if request.auth != null && (isAdmin() || isSupervisor() || isAnalyst());
     }
     
-    // Regras para a coleção 'report_actions' (histórico)
+    // Coleção de histórico de ações
     match /report_actions/{actionId} {
-      // Apenas utilizadores autenticados podem criar ações
-      allow create: if request.auth != null;
-      
-      // O Administrador, Supervisor ou Analista pode ler a lista de todo o histórico
-      allow list: if request.auth != null && (isAdmin() || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in ['supervisor', 'analyst']);
+      // Apenas a equipe interna pode criar ou ler o histórico.
+      allow create, list, read: if request.auth != null && (isAdmin() || isSupervisor() || isAnalyst());
     }
   }
 }

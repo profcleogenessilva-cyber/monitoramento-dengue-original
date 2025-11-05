@@ -12,8 +12,7 @@ import { HomePage } from './pages/HomePage';
 
 function App() {
   return (
-    // Adicionado `basename` para alinhar com a configuração do Vite
-    <BrowserRouter basename="/5173">
+    <BrowserRouter>
       <AuthProvider>
         <ToastContainer
           position="top-right"
