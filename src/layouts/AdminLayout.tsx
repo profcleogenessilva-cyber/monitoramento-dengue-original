@@ -2,17 +2,16 @@ import { Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 
 export function AdminLayout() {
-  const { logout } = useAuth();
+  // Corrigido para usar `signOut` em vez de `logout`
+  const { signOut } = useAuth(); 
   const navigate = useNavigate();
 
   const handleLogout = async () => {
     try {
-      await logout();
-      // Corrigido para navegar para a rota de login correta após o logout
+      await signOut();
       navigate('/login'); 
     } catch (error) {
       console.error("Erro ao fazer logout:", error);
-      // Opcional: Mostrar uma mensagem de erro ao usuário
     }
   };
 
@@ -26,7 +25,7 @@ export function AdminLayout() {
         <button onClick={handleLogout}>Sair</button>
       </header>
       <main>
-        <Outlet /> {/* Onde o conteúdo da rota filha (ex: Dashboard) será renderizado */}
+        <Outlet /> 
       </main>
     </div>
   );

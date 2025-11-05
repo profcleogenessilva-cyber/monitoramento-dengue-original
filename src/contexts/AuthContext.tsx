@@ -1,86 +1,105 @@
 import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { onAuthStateChanged, User, signInWithEmailAndPassword, signOut as firebaseSignOut } from 'firebase/auth';
+import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
-import { 
-  User, 
-  onAuthStateChanged, 
-  signInWithEmailAndPassword, 
-  signOut as firebaseSignOut,
-  AuthError
-} from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
 
-type AuthContextType = {
+// Tipos
+interface AuthContextType {
   user: User | null;
-  userRole: string | null;
   loading: boolean;
-  signIn: (email: string, password: string) => Promise<{
-    user: User | null;
-    error: AuthError | null;
-  }>;
+  userRole: string | null;
+  signIn: (email: string, password: string) => Promise<void>;
   signOut: () => Promise<void>;
-};
+}
 
+interface AuthProviderProps {
+  children: ReactNode;
+}
+
+// Contexto
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+// Hook
+export const useAuth = () => {
+  const context = useContext(AuthContext);
+  if (context === undefined) {
+    throw new Error('useAuth deve ser usado dentro de um AuthProvider');
+  }
+  return context;
+};
+
+// Provider
+export function AuthProvider({ children }: AuthProviderProps) {
   const [user, setUser] = useState<User | null>(null);
-  const [userRole, setUserRole] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [userRole, setUserRole] = useState<string | null>(null);
 
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (currentUser) => {
-      setUser(currentUser);
       if (currentUser) {
+        setUser(currentUser);
         const userDocRef = doc(db, 'users', currentUser.uid);
-        const userDocSnap = await getDoc(userDocRef);
-        if (userDocSnap.exists()) {
-          setUserRole(userDocSnap.data().role);
+        const userDoc = await getDoc(userDocRef);
+        if (userDoc.exists()) {
+          setUserRole(userDoc.data().role);
         } else {
-          console.error("User document not found in Firestore!");
-          setUserRole(null);
+          setUserRole(null); // Documento não encontrado
         }
       } else {
+        setUser(null);
         setUserRole(null);
       }
       setLoading(false);
     });
-
     return () => unsubscribe();
   }, []);
 
   const signIn = async (email: string, password: string) => {
     try {
       const userCredential = await signInWithEmailAndPassword(auth, email, password);
-      return { user: userCredential.user, error: null };
-    } catch (error) {
-      console.error('Auth error:', error);
-      return { 
-        user: null, 
-        error: error as AuthError
-      };
+      const loggedInUser = userCredential.user;
+
+      const userDocRef = doc(db, 'users', loggedInUser.uid);
+      const userDoc = await getDoc(userDocRef);
+
+      // LÓGICA DE CORREÇÃO: Se o documento não existir, crie-o!
+      if (!userDoc.exists()) {
+        console.log('Documento de usuário não encontrado. Criando um novo...');
+        // Define a role baseada no email. Adicione outras lógicas se necessário.
+        const role = email === 'admin@sistema.com' ? 'admin' : 'default-user'; 
+        await setDoc(userDocRef, { role: role });
+        setUserRole(role);
+        console.log(`Documento criado com a role: ${role}`);
+      } else {
+        const role = userDoc.data().role;
+        setUserRole(role);
+        console.log(`Usuário logado com a role: ${role}`);
+      }
+      
+      setUser(loggedInUser);
+
+    } catch (error: any) {
+      console.error("Auth error:", error);
+      if (error.code === 'auth/invalid-credential') {
+        throw new Error('Email ou senha incorretos.');
+      }
+      throw new Error('Ocorreu um erro durante o login.');
     }
   };
 
   const signOut = async () => {
-    try {
-      await firebaseSignOut(auth);
-    } catch (error) {
-      console.error('Sign out error:', error);
-      throw new Error('Erro ao fazer logout');
-    }
+    await firebaseSignOut(auth);
+    setUser(null);
+    setUserRole(null);
   };
 
-  return (
-    <AuthContext.Provider value={{ user, userRole, loading, signIn, signOut }}>
-      {children}
-    </AuthContext.Provider>
-  );
-}
+  const value = {
+    user,
+    loading,
+    userRole,
+    signIn,
+    signOut,
+  };
 
-export function useAuth() {
-  const context = useContext(AuthContext);
-  if (context === undefined) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
-  return context;
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

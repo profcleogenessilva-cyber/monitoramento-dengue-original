@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getAuth } from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
+import { getStorage } from 'firebase/storage'; // Importar o serviço de Storage
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -14,8 +15,10 @@ const firebaseConfig = {
 // Inicializar o Firebase
 const app = initializeApp(firebaseConfig);
 
-// Obter as instâncias dos serviços que você quer usar
+// Obter as instâncias dos serviços
 const auth = getAuth(app);
 const db = getFirestore(app);
+const storage = getStorage(app); // Inicializar o Storage
 
-export { app, auth, db };
+// Exportar todos os serviços
+export { app, auth, db, storage };
