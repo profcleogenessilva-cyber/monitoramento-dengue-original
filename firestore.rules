@@ -5,7 +5,6 @@ service cloud.firestore {
 
     // Funções de verificação de cargo
     function isRole(role) {
-      // Garante que o usuário está autenticado ANTES de ler seu documento
       return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
     }
 
@@ -15,38 +14,32 @@ service cloud.firestore {
 
     // Coleção de usuários
     match /users/{userId} {
+      // APENAS admins podem listar usuários. O acesso anônimo foi removido.
+      allow list: if isAdmin();
 
-      // PERMISSÃO DE LIST (CONSULTA)
-      // Permite que usuários anônimos façam a consulta de CPF (operação de lista) E que administradores listem usuários.
-      // A verificação explícita `request.auth != null` previne o erro de avaliação para anônimos.
-      allow list: if request.auth == null || (request.auth != null && isAdmin());
+      // APENAS admins podem criar usuários (exceto os cidadãos criados pela Cloud Function).
+      allow create: if isAdmin();
 
-      // PERMISSÃO DE CRIAÇÃO
-      // Permite que anônimos criem usuários 'citizen' ou que admins criem qualquer usuário.
-      allow create: if (request.resource.data.role == 'citizen' && request.auth == null) || (request.auth != null && isAdmin());
-
-      // PERMISSÃO DE LEITURA E ATUALIZAÇÃO
       // Um usuário pode ver/editar seu próprio perfil. Admins/Supervisores podem ver/editar qualquer um.
-      allow read, update: if (request.auth != null && request.auth.uid == userId) || (request.auth != null && (isAdmin() || isSupervisor()));
+      allow read, update: if (request.auth != null && request.auth.uid == userId) || (isAdmin() || isSupervisor());
 
-      // PERMISSÃO DE DELEÇÃO
       // Apenas administradores podem deletar usuários.
-      allow delete: if request.auth != null && isAdmin();
+      allow delete: if isAdmin();
     }
 
     // Coleção de denúncias
     match /dengue_reports/{reportId} {
-        // Qualquer pessoa pode criar uma denúncia (o porteiro liberou a consulta de CPF na etapa anterior).
-        allow create: if true;
+        // Ninguém pode criar uma denúncia diretamente. Deve ser feito via Cloud Function.
+        allow create: if false;
         
         // A equipe interna pode ler e atualizar denúncias.
-        allow read, update: if request.auth != null && (isAdmin() || isSupervisor() || isAnalyst());
+        allow read, update: if isAdmin() || isSupervisor() || isAnalyst();
     }
     
     // Coleção de histórico de ações
     match /report_actions/{actionId} {
       // Apenas a equipe interna pode criar ou ler o histórico.
-      allow create, list, read: if request.auth != null && (isAdmin() || isSupervisor() || isAnalyst());
+      allow create, list, read: if isAdmin() || isSupervisor() || isAnalyst();
     }
   }
 }
