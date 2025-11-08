@@ -1,16 +1,18 @@
 rules_version = '2';
-
 service firebase.storage {
   match /b/{bucket}/o {
-    // Permite que qualquer pessoa leia qualquer arquivo. 
-    // Isso é útil para que os administradores possam ver as fotos no painel.
-    match /{allPaths=**} {
-      allow read;
+    // Esta regra permite que qualquer usuário, mesmo não autenticado, envie,
+    // leia e exclua arquivos dentro da pasta 'dengue-photos'.
+    // Isso é necessário para que o formulário público de denúncias funcione.
+    match /dengue-photos/{fileName} {
+      allow read, write: if true;
     }
 
-    // Permite que qualquer pessoa envie (crie) arquivos APENAS para a pasta 'dengue-photos'
-    match /dengue-photos/{fileName} {
-      allow write: if true;
+    // Para todos os outros caminhos que não sejam o de cima, a regra antiga
+    // se aplica: o usuário precisa estar autenticado.
+    // Isso mantém o resto do seu armazenamento seguro.
+    match /{path=**} {
+      allow read, write: if request.auth != null;
     }
   }
 }

@@ -24,6 +24,18 @@
     ],
     "rewrites": [
       {
+        "source": "/submitcitizenreport",
+        "function": "submitcitizenreport"
+      },
+      {
+        "source": "/createuser",
+        "function": "createuser"
+      },
+      {
+        "source": "/deleteuser",
+        "function": "deleteuser"
+      },
+      {
         "source": "**",
         "destination": "/index.html"
       }
