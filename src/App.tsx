@@ -9,7 +9,6 @@ import { Login } from './pages/Login';
 import { CitizenReport } from './pages/CitizenReport';
 import { AdminLayout } from './layouts/AdminLayout';
 import { AdminDashboard } from './pages/AdminDashboard';
-import { AdminUsers } from './pages/AdminUsers'; 
 import { NotFound } from './firebase/NotFound';
 
 export function App() {
@@ -28,7 +27,6 @@ export function App() {
           {/* A rota /admin redireciona para /admin/dashboard */}
           <Route index element={<Navigate to="dashboard" replace />} />
           <Route path="dashboard" element={<AdminDashboard />} />
-          <Route path="users" element={<AdminUsers />} />
         </Route>
         
         {/* Página não encontrada */}

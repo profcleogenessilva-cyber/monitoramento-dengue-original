@@ -18,62 +18,68 @@ const UserCreationSchema = z.object({
 
 // --- Cloud Function para Criar Usuário ---
 export const createuser = onCall(async (request: CallableRequest<any>) => {
-  // ... (código existente sem modificação)
+  // 1. Verificar se o chamador é um administrador autenticado
+  if (!request.auth || (request.auth.token as any).role !== 'admin') {
+    throw new HttpsError(
+      "permission-denied",
+      "Ação não permitida. Apenas administradores podem criar usuários."
+    );
+  }
+
+  // 2. Validar os dados recebidos do frontend usando o Zod
+  const validationResult = UserCreationSchema.safeParse(request.data);
+  if (!validationResult.success) {
+    throw new HttpsError(
+      "invalid-argument",
+      "Os dados fornecidos são inválidos.",
+      validationResult.error.format()
+    );
+  }
+
+  // Se a validação passou, podemos usar os dados com segurança
+  const { email, password, full_name, role } = validationResult.data;
+
   try {
-    const validatedData = UserCreationSchema.parse(request.data);
-    let userRecord;
-
-    try {
-      userRecord = await admin.auth().createUser({
-        email: validatedData.email,
-        password: validatedData.password,
-        displayName: validatedData.full_name,
-      });
-    } catch (error: any) {
-      if (error.code === 'auth/email-already-exists') {
-        functions.logger.warn(`Email ${validatedData.email} já existe na autenticação. Buscando usuário...`);
-        userRecord = await admin.auth().getUserByEmail(validatedData.email);
-      } else {
-        throw new HttpsError('internal', 'Erro ao criar usuário na autenticação.', error);
-      }
-    }
-
-    await admin.auth().setCustomUserClaims(userRecord.uid, { role: validatedData.role });
-
-    const userDocRef = db.collection('users').doc(userRecord.uid);
-    const userDoc = await userDocRef.get();
-
-    if (userDoc.exists) {
-      functions.logger.warn(`Usuário com UID ${userRecord.uid} já possui um documento no Firestore.`);
-      throw new HttpsError('already-exists', 'Este usuário já está cadastrado no sistema.');
-    }
-
-    await userDocRef.set({
-      full_name: validatedData.full_name,
-      email: validatedData.email,
-      role: validatedData.role,
-      createdAt: admin.firestore.FieldValue.serverTimestamp(),
-      auth_id: userRecord.uid
+    // 3. Usar o Admin SDK para criar o usuário no Firebase Authentication
+    const userRecord = await admin.auth().createUser({
+      email: email,
+      password: password,
+      displayName: full_name,
     });
 
-    functions.logger.info(`Usuário ${userRecord.uid} (${validatedData.email}) criado com sucesso.`);
-    return { result: `Usuário ${validatedData.email} foi criado com sucesso.` };
+    // 4. Definir a custom claim 'role' para o novo usuário
+    await admin.auth().setCustomUserClaims(userRecord.uid, { role: role });
+
+    // 5. Salvar os dados adicionais (role, nome, etc.) no Firestore
+    // O ID do documento será o mesmo UID do usuário criado na autenticação
+    await db.collection("users").doc(userRecord.uid).set({
+      full_name: full_name,
+      email: email,
+      role: role,
+      createdAt: admin.firestore.FieldValue.serverTimestamp(), // Adiciona data de criação
+    });
+
+    // 6. Retornar uma resposta de sucesso para o frontend
+    return {
+      status: "success",
+      message: `Usuário ${full_name} (${email}) criado com sucesso.`,
+      uid: userRecord.uid,
+    };
 
   } catch (error: any) {
-    functions.logger.error("Erro detalhado ao criar usuário:", error);
-    if (error instanceof z.ZodError) {
-      throw new HttpsError('invalid-argument', 'Dados inválidos.', error.errors);
+    // 7. Lidar com erros comuns do Firebase
+    if (error.code === "auth/email-already-exists") {
+      throw new HttpsError("already-exists", "Este endereço de e-mail já está em uso por outra conta.");
     }
-    if (error instanceof HttpsError) {
-        throw error;
-    }
-    throw new HttpsError('internal', 'Ocorreu um erro interno inesperado.');
+    
+    console.error("Erro detalhado ao criar usuário:", error);
+    throw new HttpsError("internal", "Ocorreu um erro inesperado ao criar o usuário.");
   }
 });
 
+
 // --- Cloud Function para Deletar Usuário ---
 export const deleteuser = onCall(async (request: CallableRequest<{ uid: string }>) => {
-  // ... (código existente sem modificação)
   if (!request.auth || (request.auth.token as any).role !== 'admin') {
     throw new HttpsError('permission-denied', 'Apenas administradores podem deletar usuários.');
   }

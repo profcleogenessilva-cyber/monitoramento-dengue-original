@@ -3,7 +3,7 @@ import { initializeApp } from "firebase/app";
 import { getAuth } from "firebase/auth";
 import { getFirestore } from "firebase/firestore";
 import { getStorage } from "firebase/storage";
-// import { getFunctions } from "firebase/functions";
+import { getFunctions } from "firebase/functions";
 
 // Configuração do Firebase a partir das variáveis de ambiente
 const firebaseConfig = {
@@ -26,8 +26,12 @@ const auth = getAuth(app);
 const db = getFirestore(app);
 const storage = getStorage(app);
 
-// Inicializa as Funções especificando a região correta
-// const functions = getFunctions(app, 'southamerica-east1');
+// Inicializa o Firebase Functions
+const functions = getFunctions(app, 'us-central1');
 
-// Exporta os serviços para serem usados em toda a aplicação
-export { auth, db, storage };
+// --- EMULADOR (APENAS PARA DESENVOLVIMENTO LOCAL) ---
+// Se estiver rodando o projeto localmente com emuladores, descomente as linhas abaixo
+// import { connectFunctionsEmulator } from "firebase/functions";
+// connectFunctionsEmulator(functions, "localhost", 5001);
+
+export { app, auth, db, storage, functions };

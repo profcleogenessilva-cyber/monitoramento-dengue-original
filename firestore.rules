@@ -4,9 +4,12 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     match /users/{userId} {
-      // Um usuário só pode ler e atualizar seu próprio documento.
-      // Ninguém pode apagar ou criar documentos de usuário diretamente pelo cliente.
-      allow read, update: if request.auth != null && request.auth.uid == userId;
+      // REGRA CORRIGIDA:
+      // Leitura (read): Permitida para QUALQUER usuário autenticado. Essencial para o admin listar os usuários.
+      // Atualização (update): Permitida apenas se o usuário for o dono do documento.
+      // Criação/Exclusão (create/delete): Bloqueadas no cliente para forçar o uso de Cloud Functions.
+      allow read: if request.auth != null;
+      allow update: if request.auth != null && request.auth.uid == userId;
       allow create, delete: if false;
     }
 
@@ -14,9 +17,7 @@ service cloud.firestore {
       // Ninguém pode criar ou apagar denúncias diretamente pelo cliente.
       allow create, delete: if false;
 
-      // Apenas usuários autenticados (qualquer papel) podem ler ou atualizar denúncias.
-      // A lógica de negócio (quem pode atualizar para qual status) será controlada no frontend
-      // e validada com mais granularidade nas Cloud Functions, se necessário no futuro.
+      // Apenas usuários autenticados podem ler ou atualizar denúncias.
       allow read, update: if request.auth != null;
     }
   }
