@@ -3,43 +3,21 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Funções de verificação de cargo
-    function isRole(role) {
-      return request.auth != null && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == role;
-    }
-
-    function isAdmin() { return isRole('admin'); }
-    function isSupervisor() { return isRole('supervisor'); }
-    function isAnalyst() { return isRole('analyst'); }
-
-    // Coleção de usuários
     match /users/{userId} {
-      // APENAS admins podem listar usuários. O acesso anônimo foi removido.
-      allow list: if isAdmin();
-
-      // APENAS admins podem criar usuários (exceto os cidadãos criados pela Cloud Function).
-      allow create: if isAdmin();
-
-      // Um usuário pode ver/editar seu próprio perfil. Admins/Supervisores podem ver/editar qualquer um.
-      allow read, update: if (request.auth != null && request.auth.uid == userId) || (isAdmin() || isSupervisor());
-
-      // Apenas administradores podem deletar usuários.
-      allow delete: if isAdmin();
+      // Um usuário só pode ler e atualizar seu próprio documento.
+      // Ninguém pode apagar ou criar documentos de usuário diretamente pelo cliente.
+      allow read, update: if request.auth != null && request.auth.uid == userId;
+      allow create, delete: if false;
     }
 
-    // Coleção de denúncias
     match /dengue_reports/{reportId} {
-        // Ninguém pode criar uma denúncia diretamente. Deve ser feito via Cloud Function.
-        allow create: if false;
-        
-        // A equipe interna pode ler e atualizar denúncias.
-        allow read, update: if isAdmin() || isSupervisor() || isAnalyst();
-    }
-    
-    // Coleção de histórico de ações
-    match /report_actions/{actionId} {
-      // Apenas a equipe interna pode criar ou ler o histórico.
-      allow create, list, read: if isAdmin() || isSupervisor() || isAnalyst();
+      // Ninguém pode criar ou apagar denúncias diretamente pelo cliente.
+      allow create, delete: if false;
+
+      // Apenas usuários autenticados (qualquer papel) podem ler ou atualizar denúncias.
+      // A lógica de negócio (quem pode atualizar para qual status) será controlada no frontend
+      // e validada com mais granularidade nas Cloud Functions, se necessário no futuro.
+      allow read, update: if request.auth != null;
     }
   }
 }

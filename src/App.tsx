@@ -1,54 +1,40 @@
 
-import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import { Routes, Route, Navigate } from 'react-router-dom';
+import { AuthProvider } from './firebase/AuthContext';
 import { ToastContainer } from 'react-toastify';
 import 'react-toastify/dist/ReactToastify.css';
-import { AuthProvider } from './contexts/AuthContext';
-import { ProtectedRoute } from './components/ProtectedRoute';
-import { AdminLayout } from './layouts/AdminLayout';
-import { Login } from './pages/Login';
-import { AdminDashboard } from './pages/AdminDashboard';
-import { CitizenReport } from './pages/CitizenReport';
+
 import { HomePage } from './pages/HomePage';
+import { Login } from './pages/Login';
+import { CitizenReport } from './pages/CitizenReport';
+import { AdminLayout } from './layouts/AdminLayout';
+import { AdminDashboard } from './pages/AdminDashboard';
+import { AdminUsers } from './pages/AdminUsers'; 
+import { NotFound } from './firebase/NotFound';
 
-function App() {
+export function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <ToastContainer
-          position="top-right"
-          autoClose={5000}
-          hideProgressBar={false}
-          newestOnTop={false}
-          closeOnClick
-          rtl={false}
-          pauseOnFocusLoss
-          draggable
-          pauseOnHover
-        />
-        <Routes>
-          {/* Rotas Públicas */}
-          <Route path="/" element={<HomePage />} />
-          <Route path="/denuncia" element={<CitizenReport />} />
-          <Route path="/login" element={<Login />} />
+    <AuthProvider>
+      <Routes>
+        {/* Rotas Públicas */}
+        <Route path="/" element={<HomePage />} />
+        <Route path="/denuncia" element={<CitizenReport />} />
 
-          {/* Rotas Protegidas do Painel de Administração */}
-          <Route 
-            path="/admin"
-            element={
-              // Adicionado `allowedRoles` necessário pelo componente
-              <ProtectedRoute allowedRoles={['admin', 'supervisor', 'analyst']}>
-                <AdminLayout />
-              </ProtectedRoute>
-            }
-          >
-            <Route index element={<AdminDashboard />} /> 
-            <Route path="dashboard" element={<AdminDashboard />} />
-          </Route>
+        {/* Rota de Login Pública */}
+        <Route path="/login" element={<Login />} />
 
-        </Routes>
-      </AuthProvider>
-    </BrowserRouter>
+        {/* Rotas Privadas de Admin (protegidas pelo AdminLayout) */}
+        <Route path="/admin" element={<AdminLayout />}>
+          {/* A rota /admin redireciona para /admin/dashboard */}
+          <Route index element={<Navigate to="dashboard" replace />} />
+          <Route path="dashboard" element={<AdminDashboard />} />
+          <Route path="users" element={<AdminUsers />} />
+        </Route>
+        
+        {/* Página não encontrada */}
+        <Route path="*" element={<NotFound />} />
+      </Routes>
+      <ToastContainer position="bottom-right" autoClose={3000} hideProgressBar={false} />
+    </AuthProvider>
   );
 }
-
-export default App;

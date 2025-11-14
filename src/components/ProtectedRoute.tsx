@@ -1,28 +1,35 @@
-import { Navigate, useLocation } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+import React from 'react';
+import { Navigate, Outlet } from 'react-router-dom';
+import { useAuth } from '../firebase/AuthContext'; // Importa o hook que criamos
 
 interface ProtectedRouteProps {
-  children: React.ReactElement;
-  allowedRoles: string[];
+  allowedRoles: Array<'analyst' | 'supervisor' | 'admin'>;
 }
 
-export function ProtectedRoute({ children, allowedRoles }: ProtectedRouteProps) {
-  const { user, loading, userRole } = useAuth();
-  const location = useLocation();
+export function ProtectedRoute({ allowedRoles }: ProtectedRouteProps) {
+  const { currentUser, loading } = useAuth();
 
   if (loading) {
-    return <div>Carregando...</div>; // Ou um spinner/loading component
+    // Enquanto carrega a informação do usuário, pode-se mostrar um spinner
+    return (
+        <div className="flex justify-center items-center h-screen">
+            <div className="animate-spin rounded-full h-32 w-32 border-t-2 border-b-2 border-indigo-500"></div>
+        </div>
+    );
   }
 
-  if (!user) {
-    // Corrigido para redirecionar para a rota de login correta
-    return <Navigate to="/login" state={{ from: location }} replace />;
+  if (!currentUser) {
+    // Se não há usuário logado, redireciona para a página de login
+    return <Navigate to="/login" replace />;
   }
 
-  if (!userRole || !allowedRoles.includes(userRole)) {
-    // Redireciona para uma página de "não autorizado" ou de volta para o login
-    return <Navigate to="/login" state={{ from: location, error: "unauthorized" }} replace />;
+  if (!allowedRoles.includes(currentUser.role as any)) {
+    // Se o usuário logado não tem a permissão necessária, redireciona
+    // Poderíamos ter uma página de "Acesso Negado" aqui
+    console.warn(`Acesso negado para o usuário com role: ${currentUser.role}`);
+    return <Navigate to="/login" replace />;
   }
 
-  return children;
+  // Se o usuário está logado e tem a permissão, renderiza o conteúdo da rota
+  return <Outlet />;
 }

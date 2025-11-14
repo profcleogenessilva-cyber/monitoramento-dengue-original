@@ -8,14 +8,17 @@ import { Icon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 // Firebase imports
-import { storage, functions } from '../lib/firebase'; // <-- Removido db, adicionado functions
-import { httpsCallable } from 'firebase/functions'; // <-- Adicionado para chamar a Cloud Function
+import { storage } from '../firebase/config';
+// import { httpsCallable } from 'firebase/functions';
 import {
   ref as storageRef,
   uploadBytes,
   getDownloadURL,
-  deleteObject,
+  deleteObject
 } from 'firebase/storage';
+
+// A função é preparada aqui, uma vez por renderização do componente
+// const submitReportFunction = httpsCallable(functions, 'submitcitizenreport');
 
 type Location = {
   latitude: number;
@@ -83,6 +86,11 @@ export function CitizenReport() {
         () => {
           toast.error('Não foi possível obter sua localização. Por favor, selecione manualmente no mapa.');
           setShowMap(true);
+        },
+        {
+          enableHighAccuracy: true,
+          timeout: 10000,
+          maximumAge: 0
         }
       );
     } else {
@@ -129,7 +137,6 @@ export function CitizenReport() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // --- Validações do Frontend ---
     if (!validateCPF(cpf)) return toast.error('CPF inválido');
     if (!termsAccepted) return toast.error('Você deve aceitar os termos de uso');
     if (!location) return toast.error('Localização é obrigatória');
@@ -137,32 +144,33 @@ export function CitizenReport() {
     if (!recaptchaValue) return toast.error('Complete a verificação reCAPTCHA');
 
     setLoading(true);
-
-    let photoPath: string | null = null;
+    let photoStorageRef: any = null; // Para o rollback
 
     try {
-      // --- Etapa 1: Upload da Foto (continua no frontend) ---
+      // --- Etapa 1: Upload da Foto ---
       const fileExt = photo.name.split('.').pop();
       const fileName = `report-${Date.now()}.${fileExt}`;
-      photoPath = `dengue-photos/${fileName}`;
-      const photoStorageRef = storageRef(storage, photoPath);
+      const photoPath = `dengue-photos/${fileName}`;
+      photoStorageRef = storageRef(storage, photoPath);
       await uploadBytes(photoStorageRef, photo);
-      const photoUrl = await getDownloadURL(photoStorageRef);
 
-      // --- Etapa 2: Chamar a Cloud Function (Nova Lógica) ---
-      const submitReportFunction = httpsCallable(functions, 'submitcitizenreport');
-      await submitReportFunction({
-        cpf: cpf.replace(/[^\d]/g, ''), // Envia CPF limpo
-        full_name: fullName,
-        phone_number: phone,
-        latitude: location.latitude,
-        longitude: location.longitude,
-        photo_url: photoUrl,
-      });
+      // --- Etapa 2: Obter a URL pública ---
+      await getDownloadURL(photoStorageRef);
+
+      // --- Etapa 3: Chamar a Cloud Function (Desativado Temporariamente) ---
+      toast.info("A funcionalidade de envio de denúncia está em manutenção. Tente novamente mais tarde.");
+      // await submitReportFunction({
+      //   cpf: cpf.replace(/[^\d]/g, ''),
+      //   full_name: fullName,
+      //   phone_number: phone,
+      //   latitude: location.latitude,
+      //   longitude: location.longitude,
+      //   photo_url: photoUrl,
+      // });
       
-      toast.success('Denúncia registrada com sucesso!');
+      // toast.success('Denúncia registrada com sucesso!');
 
-      // --- Etapa 3: Limpar o formulário ---
+      // --- Etapa 4: Limpar o formulário ---
       setCpf('');
       setPhone('');
       setFullName('');
@@ -174,15 +182,13 @@ export function CitizenReport() {
 
     } catch (error: any) {
       console.error('Erro ao registrar denúncia:', error);
-      // A mensagem de erro agora vem da Cloud Function, mais segura e informativa.
       toast.error(`Erro ao registrar denúncia: ${error.message}`);
       
-      // Rollback: se a chamada da função falhar, apaga a foto que foi enviada.
-      if (photoPath) {
-        const photoToDeleteRef = storageRef(storage, photoPath);
+      // Rollback: Apagar a foto se a chamada da função falhou
+      if (photoStorageRef) {
         try {
-          await deleteObject(photoToDeleteRef);
-          console.log('Foto de rollback excluída com sucesso.');
+          await deleteObject(photoStorageRef);
+          toast.info('A foto enviada foi descartada.');
         } catch (rollbackError) {
           console.error('Falha ao excluir a foto durante o rollback:', rollbackError);
         }

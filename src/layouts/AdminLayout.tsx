@@ -1,32 +1,25 @@
-import { Outlet, useNavigate } from 'react-router-dom';
-import { useAuth } from '../contexts/AuthContext';
+
+import { Navigate, Outlet } from 'react-router-dom';
+import { useAuth } from '../firebase/AuthContext';
 
 export function AdminLayout() {
-  // Corrigido para usar `signOut` em vez de `logout`
-  const { signOut } = useAuth(); 
-  const navigate = useNavigate();
+  const { currentUser, loading } = useAuth();
 
-  const handleLogout = async () => {
-    try {
-      await signOut();
-      navigate('/login'); 
-    } catch (error) {
-      console.error("Erro ao fazer logout:", error);
-    }
-  };
+  // Enquanto a informação do usuário está carregando, mostra um indicador
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center h-screen bg-gray-100">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600"></div>
+      </div>
+    );
+  }
 
-  return (
-    <div>
-      <header>
-        <h1>Painel Administrativo</h1>
-        <nav>
-          {/* Links de navegação podem ser adicionados aqui */}
-        </nav>
-        <button onClick={handleLogout}>Sair</button>
-      </header>
-      <main>
-        <Outlet /> 
-      </main>
-    </div>
-  );
+  // Se o carregamento terminou e não há usuário, ou o usuário não tem uma função de acesso,
+  // redireciona para a página de login.
+  if (!currentUser || !['admin', 'analyst', 'supervisor'].includes(currentUser.role)) {
+    return <Navigate to="/login" replace />;
+  }
+
+  // Se o usuário está autenticado e autorizado, renderiza as rotas filhas (dashboard, etc.)
+  return <Outlet />;
 }

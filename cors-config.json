@@ -1,6 +1,9 @@
-[{
-  "origin": ["https://monitoramento-dengue-618-9a70c.web.app"],
-  "method": ["GET", "POST", "PUT", "HEAD"],
-  "responseHeader": ["Content-Type", "x-goog-resumable"],
-  "maxAgeSeconds": 3600
-}]
+
+[
+  {
+    "origin": ["https://monitoramento-dengue-618-9a70c.web.app"],
+    "method": ["GET", "POST", "PUT", "HEAD"],
+    "responseHeader": ["Content-Type", "x-goog-resumable"],
+    "maxAgeSeconds": 3600
+  }
+]
