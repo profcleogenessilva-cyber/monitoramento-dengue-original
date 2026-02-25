@@ -1,9 +1,9 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from 'react-toastify';
-import { auth, db } from '../firebase/config'; // Import db
+import { auth, db } from '../firebase/config';
 import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore'; // Import doc and getDoc
+import { doc, getDoc } from 'firebase/firestore';
 
 export function Login() {
   const [email, setEmail] = useState('');
@@ -26,7 +26,6 @@ export function Login() {
       const user = userCredential.user;
       toast.success('Login realizado com sucesso!');
 
-      // --- Início da Lógica de Redirecionamento Direto ---
       const userDocRef = doc(db, 'users', user.uid);
       const userDoc = await getDoc(userDocRef);
 
@@ -35,21 +34,21 @@ export function Login() {
         userRole = userDoc.data().role || 'unknown';
       }
 
+      // --- LÓGICA DE REDIRECIONAMENTO CORRIGIDA ---
       switch (userRole) {
         case 'admin':
           navigate('/admin/dashboard');
           break;
         case 'analyst':
-          navigate('/analyst-dashboard');
+          navigate('/admin/analyst'); // Rota corrigida
           break;
         case 'supervisor':
-          navigate('/supervisor-dashboard');
+          navigate('/admin/supervisor'); // Rota corrigida
           break;
         default:
-          navigate('/'); // Redireciona para a home se a role for desconhecida
+          navigate('/');
           break;
       }
-      // --- Fim da Lógica de Redirecionamento Direto ---
 
     } catch (error: any) {
       console.error('Erro de login:', error);
@@ -62,8 +61,6 @@ export function Login() {
       setLoading(false);
     }
   };
-
-  // O useEffect problemático foi removido.
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gray-50 py-12 px-4 sm:px-6 lg:px-8">

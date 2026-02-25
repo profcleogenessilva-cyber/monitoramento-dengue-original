@@ -8,7 +8,12 @@ import { HomePage } from './pages/HomePage';
 import { Login } from './pages/Login';
 import { CitizenReport } from './pages/CitizenReport';
 import { AdminLayout } from './layouts/AdminLayout';
+
+// Importando TODOS os painéis
 import { AdminDashboard } from './pages/AdminDashboard';
+import { AnalystDashboard } from './pages/AnalystDashboard'; 
+import { SupervisorDashboard } from './pages/SupervisorDashboard';
+
 import { NotFound } from './firebase/NotFound';
 
 export function App() {
@@ -18,15 +23,18 @@ export function App() {
         {/* Rotas Públicas */}
         <Route path="/" element={<HomePage />} />
         <Route path="/denuncia" element={<CitizenReport />} />
-
-        {/* Rota de Login Pública */}
         <Route path="/login" element={<Login />} />
 
-        {/* Rotas Privadas de Admin (protegidas pelo AdminLayout) */}
+        {/* --- ROTAS ADMINISTRATIVAS PROTEGIDAS --- */}
+        {/* O AdminLayout agora protege todas as rotas filhas */}
         <Route path="/admin" element={<AdminLayout />}>
-          {/* A rota /admin redireciona para /admin/dashboard */}
+          {/* Redirecionamento da rota base /admin */}
           <Route index element={<Navigate to="dashboard" replace />} />
+          
+          {/* Rotas para cada painel */}
           <Route path="dashboard" element={<AdminDashboard />} />
+          <Route path="analyst" element={<AnalystDashboard />} />
+          <Route path="supervisor" element={<SupervisorDashboard />} />
         </Route>
         
         {/* Página não encontrada */}

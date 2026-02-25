@@ -8,8 +8,8 @@ import { Icon } from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
 // Firebase imports
-import { storage } from '../firebase/config';
-// import { httpsCallable } from 'firebase/functions';
+import { storage, functions } from '../firebase/config'; // Importa functions
+import { httpsCallable } from 'firebase/functions'; // Importa httpsCallable
 import {
   ref as storageRef,
   uploadBytes,
@@ -18,7 +18,7 @@ import {
 } from 'firebase/storage';
 
 // A função é preparada aqui, uma vez por renderização do componente
-// const submitReportFunction = httpsCallable(functions, 'submitcitizenreport');
+const submitReportFunction = httpsCallable(functions, 'submitcitizenreport');
 
 type Location = {
   latitude: number;
@@ -84,7 +84,7 @@ export function CitizenReport() {
           }
         },
         () => {
-          toast.error('Não foi possível obter sua localização. Por favor, selecione manualmente no mapa.');
+          toast.error('Não foi possível obter sua localização. Por favor, selecione manually no mapa.');
           setShowMap(true);
         },
         {
@@ -144,33 +144,31 @@ export function CitizenReport() {
     if (!recaptchaValue) return toast.error('Complete a verificação reCAPTCHA');
 
     setLoading(true);
-    let photoStorageRef: any = null; // Para o rollback
+    let photoStorageRef: any = null;
 
     try {
-      // --- Etapa 1: Upload da Foto ---
       const fileExt = photo.name.split('.').pop();
       const fileName = `report-${Date.now()}.${fileExt}`;
       const photoPath = `dengue-photos/${fileName}`;
       photoStorageRef = storageRef(storage, photoPath);
       await uploadBytes(photoStorageRef, photo);
 
-      // --- Etapa 2: Obter a URL pública ---
-      await getDownloadURL(photoStorageRef);
+      const photoUrl = await getDownloadURL(photoStorageRef);
 
-      // --- Etapa 3: Chamar a Cloud Function (Desativado Temporariamente) ---
-      toast.info("A funcionalidade de envio de denúncia está em manutenção. Tente novamente mais tarde.");
-      // await submitReportFunction({
-      //   cpf: cpf.replace(/[^\d]/g, ''),
-      //   full_name: fullName,
-      //   phone_number: phone,
-      //   latitude: location.latitude,
-      //   longitude: location.longitude,
-      //   photo_url: photoUrl,
-      // });
+      // Reativado: Chamar a Cloud Function com todos os dados
+      await submitReportFunction({
+        cpf: cpf.replace(/[^\d]/g, ''),
+        full_name: fullName,
+        phone_number: phone,
+        latitude: location.latitude,
+        longitude: location.longitude,
+        photo_url: photoUrl,
+      });
       
-      // toast.success('Denúncia registrada com sucesso!');
+      // Reativado: Mensagem de sucesso
+      toast.success('Denúncia registrada com sucesso!');
 
-      // --- Etapa 4: Limpar o formulário ---
+      // Limpar o formulário
       setCpf('');
       setPhone('');
       setFullName('');
@@ -184,7 +182,6 @@ export function CitizenReport() {
       console.error('Erro ao registrar denúncia:', error);
       toast.error(`Erro ao registrar denúncia: ${error.message}`);
       
-      // Rollback: Apagar a foto se a chamada da função falhou
       if (photoStorageRef) {
         try {
           await deleteObject(photoStorageRef);
@@ -258,7 +255,7 @@ export function CitizenReport() {
               {location && <div className="text-xs text-gray-600">Lat: {location.latitude.toFixed(5)}, Lon: {location.longitude.toFixed(5)} (Precisão: {location.accuracy?.toFixed(0)}m)</div>}
               {showMap && (
                 <div className="h-64 mt-2 rounded-lg overflow-hidden border-2 border-indigo-500">
-                  <MapContainer center={location ? [location.latitude, location.longitude] : [-15.78, -47.92]} zoom={15} style={{ height: "100%" }}>
+                  <MapContainer center={location ? [location.latitude, location.longitude] : [-15.94693, -48.26116]} zoom={15} style={{ height: "100%" }}>
                     <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" attribution='© OpenStreetMap contributors' />
                     <LocationMarker location={location} setLocation={setLocation} />
                   </MapContainer>
